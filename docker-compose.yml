@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  # Survival database
+  postgres:
+    image: postgres:15-alpine
+    container_name: survival_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-survivor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-survive2026}
+      POSTGRES_DB: ${POSTGRES_DB:-survival_kit}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-survivor}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - survival_network
+
+  # Survival app
+  app:
+    build: .
+    container_name: survival_app
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-survivor}:${POSTGRES_PASSWORD:-survive2026}@postgres:5432/${POSTGRES_DB:-survival_kit}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./src:/app/src
+    command: uvicorn survival_kit:app --host 0.0.0.0 --port 8000 --reload
+    networks:
+      - survival_network
+
+  # Future survival gear (Redis)
+  redis:
+    image: redis:7-alpine
+    container_name: survival_cache
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - survival_network
+
+volumes:
+  postgres_data:
+    name: survival_data
+  redis_data:
+    name: survival_cache_data
+
+networks:
+  survival_network:
+    name: survival_network
